@@ -13,14 +13,14 @@ experimental ship predictions from Sentinel-2 imagery.
 
 ## Deployment
 
-Deploy `code/app.py` on Streamlit Community Cloud with Python 3.13.
+Deploy `code/app.py` on Streamlit Community Cloud using a Python version supported by the pinned CPU dependencies. The existing host loaded the model under Python 3.14.
 Python dependencies are in `code/requirements.txt`.
 
 The host sets `OPENROUTER_API_KEY` in the app's private secret settings.
 Chat requests use `openrouter/free`, with the provider's free usage limits.
 For unattended live imagery, also configure `EE_PROJECT` and
 `EE_SERVICE_ACCOUNT_JSON`. Visitors use the application without their own
-service accounts or API keys.
+service accounts or API keys. The service account has Earth Engine Resource Viewer, Service Usage Consumer, and a custom role containing only `earthengine.thumbnails.create` for image downloads. Google currently marks this custom-role permission as Testing.
 
 The original preserved detector checkpoint downloads on the first live request
 and is verified against its SHA-256. Saved demonstrations open independently of
@@ -38,3 +38,7 @@ park dock reference under the applicable government open licences.
 The detector's original training data are the
 [SEN2MS Vessel Bounding Boxes dataset](https://doi.org/10.5281/zenodo.15571607).
 Predictions remain experimental and require independent Canadian validation.
+
+## Hosted checks
+
+On November 29, 2026, live Halifax and Vancouver requests completed with 6 and 20 predictions at confidence 0.55. The acquisitions were July 26 and August 12, 2025. The Halifax metadata export downloaded successfully. These checks establish that hosted imagery retrieval and inference work; Canadian accuracy still needs independent evaluation. The free host can sleep after inactivity; visitors can wake it using the displayed button.
