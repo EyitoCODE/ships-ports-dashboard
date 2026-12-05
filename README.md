@@ -6,8 +6,8 @@ experimental ship predictions from Sentinel-2 imagery.
 - Start with facility references and select an area for live analysis.
 - Filter 1,396 published facility references.
 - Inspect predictions and download PNG, CSV, GeoJSON, and metadata.
-- Ask the OpenRouter-powered assistant about a completed live result or filter
-  the reference layer.
+- Use the assistant to navigate, set dates and thresholds, run detection, adjust
+  imagery and layers, rank detections, filter facilities and prepare downloads.
 - Run the existing vessel detector on a small area when the host has configured
   Earth Engine access.
 
@@ -57,3 +57,7 @@ The map uses a clean source-derived, tone-mapped preview with separate vector pr
 The assistant can filter facilities, select a preset or listed facility, set dates and detection settings, run live analysis, adjust image display and layers, rank detections, and prepare downloads. Up to eight commands and one live analysis are accepted per message. The app validates all arguments, runs settings before inference, reports actual outcomes, and stops dependent commands after a failure. Credentials remain server-side. Manual controls mirror assistant changes. No saved detections or arbitrary-code tools are available.
 
 Actual tool outcomes are returned to the model to finish remaining steps, with a four-round limit and protection against repeated analysis. Provider errors retain completed commands.
+
+## Current verification
+
+The shared course assessment passes 46 checks; the deployment copy passes 21 dashboard/assistant checks. The December 5 hosted command sequence selected Vancouver, applied July 2025 settings, ran analysis, listed the five highest-confidence detections and prepared a verified GeoJSON download. Current evidence and dated historical material are maintained in the course project.
