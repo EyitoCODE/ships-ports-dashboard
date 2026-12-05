@@ -55,3 +55,5 @@ The map uses a clean source-derived, tone-mapped preview with separate vector pr
 ## Assistant commands
 
 The assistant can filter facilities, select a preset or listed facility, set dates and detection settings, run live analysis, adjust image display and layers, rank detections, and prepare downloads. Up to eight commands and one live analysis are accepted per message. The app validates all arguments, runs settings before inference, reports actual outcomes, and stops dependent commands after a failure. Credentials remain server-side. Manual controls mirror assistant changes. No saved detections or arbitrary-code tools are available.
+
+Actual tool outcomes are returned to the model to finish remaining steps, with a four-round limit and protection against repeated analysis. Provider errors retain completed commands.

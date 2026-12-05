@@ -1570,6 +1570,66 @@ def execute_assistant_commands(state, actions, records, run_callback):
     return outcomes
 
 
+def finish_assistant_request(state, response, records, run_callback, next_response=None):
+    """Feed actual tool outcomes back to the model; cap work and prevent replay."""
+    if not response["actions"]:
+        return response["text"], response["model"]
+    outcomes, conversation, completed, seen = [], [], [], set()
+    last_model = response["model"]
+    for round_index in range(4):
+        actions = validate_command_plan(response["actions"])
+        raw_calls = response.get("tool_calls") or [
+            {"id": f"command_{round_index}_{i}", "type": "function", "function": {
+                "name": action["name"],
+                "arguments": json.dumps({k: v for k, v in action.items() if k != "name"}),
+            }} for i, action in enumerate(actions)
+        ]
+        calls = [{"id": call.get("id") or f"command_{round_index}_{i}",
+                  "type": "function", "function": call["function"]}
+                 for i, call in enumerate(raw_calls)]
+        conversation.append({"role": "assistant", "content": response["text"] or None,
+                             "tool_calls": calls})
+        failed, advanced = False, False
+        for call, action in zip(calls, actions):
+            fingerprint = json.dumps(action, sort_keys=True)
+            already_ran = any(a["name"] == "run_detection" for a in completed)
+            if failed:
+                result = "Not executed because an earlier command failed."
+            elif fingerprint in seen or (action["name"] == "run_detection" and already_ran):
+                result = "Already completed in this request; not executed again."
+            elif len(completed) >= 8 or (already_ran and action["name"] in {"select_area", "set_analysis"}):
+                result = "Command limit or analysis order reached. Send a new request for another area or analysis."
+                outcomes.append(result)
+                failed = True
+            else:
+                try:
+                    result = "\n\n".join(execute_assistant_commands(state, [action], records, run_callback))
+                except (ChatUnavailable, ValueError) as error:
+                    result = str(error)
+                    failed = True
+                outcomes.append(result)
+                failed = failed or "Remaining commands were not run" in result
+                seen.add(fingerprint)
+                completed.append(action)
+                advanced = True
+            conversation.append({"role": "tool", "tool_call_id": call["id"],
+                                 "content": json.dumps({"command": action, "outcome": result})})
+        if failed or not advanced or next_response is None or round_index == 3:
+            break
+        try:
+            response = next_response(conversation, completed)
+            last_model = response["model"]
+        except ChatUnavailable as error:
+            outcomes.append("Completed commands are retained. Follow-up unavailable: " + str(error))
+            break
+        if not response["actions"]:
+            # Final prose is generated only after the model has actual tool results.
+            if response["text"]:
+                outcomes.append(response["text"])
+            break
+    return "\n\n".join(outcomes), last_model
+
+
 INSTRUCTIONS = """You are the Ships and Ports project assistant.
 Use the supplied dashboard context and the conversation to answer in plain language.
 Explain model predictions, imagery dates, confidence, reference records, area selection,
@@ -1606,7 +1666,7 @@ You cannot change credentials, train models, make purchases, or execute code.
 Keep answers under 180 words unless the user asks for more detail."""
 
 
-def ask_assistant(question, history, context, api_key):
+def ask_assistant(question, history, context, api_key, continuation=None, completed_commands=None):
     """Keep the API key on the server and route exclusively to free models."""
     if not api_key:
         raise ChatUnavailable(
@@ -1629,6 +1689,14 @@ def ask_assistant(question, history, context, api_key):
         *recent,
         {"role": "user", "content": question},
     ]
+    if continuation:
+        messages[0]["content"] += (
+            "\nContinue the SAME user request using the actual tool outcomes below. "
+            "Call tools for any remaining steps; do not repeat completed commands or analysis. "
+            "If everything is complete, respond briefly without tools. Completed commands: "
+            + json.dumps(completed_commands or [])
+        )
+        messages.extend(continuation)
     try:
         response = requests.post(
             "https://openrouter.ai/api/v1/chat/completions",
@@ -1675,6 +1743,7 @@ def ask_assistant(question, history, context, api_key):
         return {
             "text": text.strip(),
             "actions": actions,
+            "tool_calls": calls,
             "model": data.get("model", "openrouter/free"),
         }
     except (KeyError, IndexError, TypeError, ValueError, AttributeError):

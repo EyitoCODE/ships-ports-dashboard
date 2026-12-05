@@ -24,8 +24,8 @@ from ships_ports import (
     ChatUnavailable,
     ask_assistant,
     drawing_bounds,
-    execute_assistant_commands,
     filter_ports,
+    finish_assistant_request,
     load_model,
     map_overlay,
     read_map_references,
@@ -67,6 +67,31 @@ def preview_overlay(stem, image, metadata, brightness, contrast, sharpen):
 def clear_chat():
     st.session_state.messages = []
     st.session_state.pop("chat_model", None)
+
+
+def assistant_context():
+    matching = filter_ports(references(), st.session_state.province,
+                            st.session_state.facility, st.session_state.port_query)
+    context = result_context(
+        st.session_state.result,
+        len(matching),
+        st.session_state.province,
+        st.session_state.port_query,
+        st.session_state.selection,
+    )
+    first, last = st.session_state.analysis_dates
+    context["analysis_settings"] = {
+        "start": first.isoformat(), "end_inclusive": last.isoformat(),
+        "confidence": st.session_state.analysis_confidence,
+        "cloud_max": st.session_state.analysis_clouds,
+    }
+    context["display_settings"] = {key: st.session_state[key] for key in
+        ["image_brightness", "image_contrast", "image_sharpen", "layer_facilities",
+         "layer_predictions", "layer_imagery", "layer_labels"]}
+    context["matching_facilities"] = [
+        {key: row[key] for key in ["reference_id", "name", "province"]} for row in matching[:20]
+    ]
+    return context
 
 
 def run_assistant_analysis(state):
@@ -118,10 +143,17 @@ if "pending_chat" in st.session_state:
     response = pending["response"]
     try:
         with st.spinner("Applying assistant commands…"):
-            confirmations = execute_assistant_commands(
-                st.session_state, response["actions"], references(), run_assistant_analysis
+            def continue_request(conversation, completed):
+                return ask_assistant(
+                    pending["prompt"], st.session_state.messages, assistant_context(),
+                    setting("OPENROUTER_API_KEY"), continuation=conversation,
+                    completed_commands=completed,
+                )
+
+            answer, response["model"] = finish_assistant_request(
+                st.session_state, response, references(), run_assistant_analysis,
+                continue_request if setting("OPENROUTER_API_KEY") else None,
             )
-        answer = "\n\n".join(confirmations) if response["actions"] else response["text"]
     except (ChatUnavailable, ValueError) as error:
         answer = str(error)
     st.session_state.messages.extend(
@@ -331,25 +363,7 @@ with controls:
             "Ask about ships, ports, or this result", disabled=not bool(api_key), max_chars=2000
         )
         if prompt:
-            context = result_context(
-                displayed,
-                len(rows),
-                st.session_state.province,
-                st.session_state.port_query,
-                st.session_state.selection,
-            )
-            first, last = st.session_state.analysis_dates
-            context["analysis_settings"] = {
-                "start": first.isoformat(), "end_inclusive": last.isoformat(),
-                "confidence": st.session_state.analysis_confidence,
-                "cloud_max": st.session_state.analysis_clouds,
-            }
-            context["display_settings"] = {key: st.session_state[key] for key in
-                ["image_brightness", "image_contrast", "image_sharpen", "layer_facilities",
-                 "layer_predictions", "layer_imagery", "layer_labels"]}
-            context["matching_facilities"] = [
-                {key: row[key] for key in ["reference_id", "name", "province"]} for row in rows[:20]
-            ]
+            context = assistant_context()
             try:
                 with st.spinner("Checking the displayed results…"):
                     response = ask_assistant(prompt, st.session_state.messages, context, api_key)

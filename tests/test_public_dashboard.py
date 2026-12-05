@@ -236,6 +236,61 @@ class LiveFailureChecks(unittest.TestCase):
 
 
 class AssistantCommandChecks(unittest.TestCase):
+    def test_partial_model_plan_continues_after_actual_tool_results_without_repeating_analysis(self):
+        from ships_ports import finish_assistant_request
+
+        result = live_result()
+        runner = Mock(return_value=result)
+        first = {"text": "", "actions": [{"name": "run_detection"}], "model": "test/free"}
+        following = Mock(side_effect=[
+            {"text": "", "model": "test/free", "actions": [
+                {"name": "run_detection"},  # a provider repeat must never rerun inference
+                {"name": "summarize_results", "limit": 5},
+                {"name": "prepare_export", "format": "geojson"},
+            ]},
+            {"text": "Finished.", "actions": [], "model": "test/free"},
+        ])
+        state = {"result": None}
+        answer, _ = finish_assistant_request(state, first, [], runner, following)
+        self.assertEqual(runner.call_count, 1)
+        self.assertEqual(following.call_count, 2)
+        self.assertIn("Live analysis completed", answer)
+        self.assertIn("Prepared geojson", answer)
+        self.assertEqual(state["prepared_exports"]["geojson"]["data"], result["files"]["geojson"])
+        conversation = following.call_args.args[0]
+        tool_messages = [m for m in conversation if m["role"] == "tool"]
+        self.assertTrue(any("Already completed" in m["content"] for m in tool_messages))
+        self.assertTrue(any("0 predictions" in m["content"] for m in tool_messages))
+
+    def test_followup_failure_preserves_completed_commands(self):
+        from ships_ports import finish_assistant_request
+
+        state = {}
+        runner = Mock()
+        first = {"text": "", "actions": [{"name": "select_area", "location": "Vancouver"}], "model": "test/free"}
+        answer, _ = finish_assistant_request(state, first, [], runner,
+                                             Mock(side_effect=ChatUnavailable("Provider limit")))
+        self.assertIn("Selected Vancouver", answer)
+        self.assertIn("Follow-up unavailable", answer)
+        self.assertEqual(state["selection"], [-123.115, 49.285, -123.08, 49.31])
+        runner.assert_not_called()
+
+    def test_followup_request_contains_tool_results_and_updated_context(self):
+        response = Mock(status_code=200)
+        response.json.return_value = {"choices": [{"message": {"content": "Finished."}}]}
+        continuation = [
+            {"role": "assistant", "content": None, "tool_calls": [{
+                "id": "call1", "type": "function", "function": {"name": "run_detection", "arguments": "{}"}}]},
+            {"role": "tool", "tool_call_id": "call1", "content": "15 predictions"},
+        ]
+        with patch("ships_ports.requests.post", return_value=response) as post:
+            ask_assistant("Run and export", [], {"predictions": 15}, "test-key",
+                          continuation=continuation, completed_commands=[{"name": "run_detection"}])
+        messages = post.call_args.kwargs["json"]["messages"]
+        self.assertEqual(messages[-1], continuation[-1])
+        self.assertIn("do not repeat", messages[0]["content"])
+        self.assertNotIn("test-key", json.dumps(messages))
+
     def test_all_command_types_validate_and_reject_extra_or_unsafe_parameters(self):
         from ships_ports import validate_action
 
