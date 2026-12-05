@@ -51,3 +51,7 @@ The complete assessment, reports, Canva poster export and research inputs belong
 ## Image display
 
 The map uses a clean source-derived, tone-mapped preview with separate vector prediction boxes. Analyse → Image display adjusts brightness, contrast and light sharpening, with optional sharp confidence labels. These changes do not rerun inference or change predictions. New live runs include a clean-image download alongside the original annotated export. Reprocess older results to obtain the clean preview; Sentinel-2 detail remains 10 m per pixel.
+
+## Assistant commands
+
+The assistant can filter facilities, select a preset or listed facility, set dates and detection settings, run live analysis, adjust image display and layers, rank detections, and prepare downloads. Up to eight commands and one live analysis are accepted per message. The app validates all arguments, runs settings before inference, reports actual outcomes, and stops dependent commands after a failure. Credentials remain server-side. Manual controls mirror assistant changes. No saved detections or arbitrary-code tools are available.

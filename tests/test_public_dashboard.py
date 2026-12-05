@@ -146,7 +146,9 @@ class SharedDashboardChecks(unittest.TestCase):
         context = result_context(None, 1396, "All", "", [-63.58, 44.615, -63.545, 44.64])
         self.assertIsNone(context["displayed_run"])
         self.assertFalse(context["requested_area_has_been_processed"])
-        self.assertEqual(context["capabilities"], ["filter_ports"])
+        self.assertIn("filter_ports", context["capabilities"])
+        self.assertIn("run_detection", context["capabilities"])
+        self.assertEqual(len(context["capabilities"]), 8)
 
     def test_date_slider_drives_live_request(self):
         from datetime import date
@@ -231,6 +233,152 @@ class LiveFailureChecks(unittest.TestCase):
             self.assertIsNone(app.session_state["result"])
             self.assertEqual(app.error[0].value, "Service unavailable")
             self.assertEqual(len(app.get("download_button")), 0)
+
+
+class AssistantCommandChecks(unittest.TestCase):
+    def test_all_command_types_validate_and_reject_extra_or_unsafe_parameters(self):
+        from ships_ports import validate_action
+
+        valid = [
+            ("select_area", {"location": "Vancouver"}),
+            ("set_analysis", {"start": "2025-07-01", "end": "2025-07-31", "confidence": 0.7}),
+            ("run_detection", {}), ("set_display", {"brightness": 1.15, "sharpen": False}),
+            ("set_layers", {"labels": True, "facilities": False}),
+            ("summarize_results", {"limit": 5}), ("prepare_export", {"format": "geojson"}),
+        ]
+        for name, args in valid:
+            self.assertEqual(validate_action({"function": {"name": name, "arguments": json.dumps(args)}})["name"], name)
+        invalid = [
+            ("run_detection", {"code": "anything"}),
+            ("select_area", {"bounds": [-140, 42, -53, 83]}),
+            ("select_area", {"location": "Vancouver", "bounds": [0, 0, 1, 1]}),
+            ("set_analysis", {"start": "2025-07-01"}),
+            ("set_analysis", {"start": "2025-08-01", "end": "2025-07-01"}),
+            ("set_analysis", {"confidence": float("nan")}),
+            ("set_analysis", {"cloud_max": True}),
+            ("set_display", {"brightness": 3}), ("set_layers", {"imagery": "false"}),
+            ("prepare_export", {"format": "exe"}), ("summarize_results", {"limit": True}),
+        ]
+        for name, args in invalid:
+            with self.subTest(name=name, args=args), self.assertRaises(ChatUnavailable):
+                validate_action({"function": {"name": name, "arguments": json.dumps(args)}})
+
+    def test_provider_can_return_a_multistep_plan(self):
+        calls = [{"function": {"name": name, "arguments": json.dumps(args)}} for name, args in [
+            ("select_area", {"location": "Halifax"}),
+            ("set_analysis", {"start": "2025-07-01", "end": "2025-07-31"}),
+            ("run_detection", {}), ("set_layers", {"labels": True}),
+        ]]
+        response = Mock(status_code=200)
+        response.json.return_value = {"choices": [{"message": {"content": "", "tool_calls": calls}}]}
+        with patch("ships_ports.requests.post", return_value=response):
+            answer = ask_assistant("Analyse Halifax in July, then show labels", [], {}, "test-key")
+        self.assertEqual(len(answer["actions"]), 4)
+
+    def test_invalid_plan_changes_nothing_and_never_calls_detection(self):
+        from ships_ports import execute_assistant_commands
+
+        state = {"result": None, "selection": [1, 2, 3, 4]}
+        before = copy.deepcopy(state)
+        callback = Mock()
+        for plan in [
+            [{"name": "run_detection"}, {"name": "run_detection"}],
+            [{"name": "run_detection"}, {"name": "select_area", "location": "Halifax"}],
+            [{"name": "filter_ports", "province": "All", "query": ""},
+             {"name": "set_display", "brightness": 99}],
+            [{"name": "select_area", "reference_id": "missing"}],
+            [{"name": "run_detection"}] * 9,
+        ]:
+            with self.assertRaises(ChatUnavailable):
+                execute_assistant_commands(state, plan, [], callback)
+            self.assertEqual(state, before)
+        callback.assert_not_called()
+
+    def test_failed_analysis_keeps_previous_result_and_stops_dependent_commands(self):
+        from ships_ports import execute_assistant_commands
+
+        old = live_result()
+        state = {"result": old, "prepared_exports": {}}
+        outcomes = execute_assistant_commands(state, [
+            {"name": "run_detection"}, {"name": "prepare_export", "format": "csv"},
+        ], [], Mock(side_effect=ValueError("No usable scene")))
+        self.assertIs(state["result"], old)
+        self.assertEqual(state["prepared_exports"], {})
+        self.assertIn("could not finish", outcomes[-1])
+        self.assertIn("Remaining commands were not run", outcomes[-1])
+
+    def test_facility_navigation_resolves_only_a_published_reference(self):
+        from ships_ports import execute_assistant_commands
+
+        row = {"reference_id": "test-reference", "name": "Test facility", "latitude": 44.63,
+               "longitude": -63.56}
+        state = {}
+        callback = Mock()
+        execute_assistant_commands(state, [{"name": "select_area", "reference_id": row["reference_id"]}], [row], callback)
+        self.assertAlmostEqual((state["selection"][0] + state["selection"][2]) / 2, -63.56)
+        callback.assert_not_called()
+
+    def test_full_plan_updates_widgets_runs_once_and_prepares_exact_export(self):
+        from streamlit.testing.v1 import AppTest
+
+        result = live_result()
+        result["files"]["image_png"] = result["files"]["png"]
+        result["geojson"]["features"] = [
+            {"type": "Feature", "geometry": {"type": "Polygon", "coordinates": [[
+                [-123.10, 49.29], [-123.099, 49.29], [-123.099, 49.291],
+                [-123.10, 49.291], [-123.10, 49.29]]]},
+             "properties": {"detection_id": i, "confidence": score,
+                            "acquired_utc": result["metadata"]["acquired_utc"]}}
+            for i, score in [(1, 0.6), (2, 0.9), (3, 0.8)]
+        ]
+        result["files"]["geojson"] = json.dumps(result["geojson"]).encode()
+        result["metadata"]["threshold"] = 0.7
+        actions = [
+            {"name": "select_area", "location": "Vancouver"},
+            {"name": "set_analysis", "start": "2025-07-01", "end": "2025-07-31", "confidence": 0.7, "cloud_max": 20},
+            {"name": "set_display", "brightness": 1.1, "contrast": 1.2, "sharpen": False},
+            {"name": "set_layers", "facilities": False, "labels": True, "imagery": True, "predictions": True},
+            {"name": "filter_ports", "province": "YT", "query": ""},
+            {"name": "run_detection"}, {"name": "summarize_results", "limit": 2},
+            {"name": "prepare_export", "format": "geojson"},
+        ]
+        with (
+            patch("streamlit_folium.st_folium", return_value={}),
+            patch.dict("os.environ", {"ALLOW_COLAB_AUTH": "1"}),
+            patch("ships_ports.load_model", return_value=(None, "cpu")),
+            patch("ships_ports.run_live", return_value=result) as live,
+        ):
+            app = AppTest.from_file(str(PROJECT / "code/app.py")).run(timeout=45)
+            app.session_state["pending_chat"] = {"prompt": "Run the whole plan", "response": {
+                "text": "Invented provider success 999 ships", "actions": actions, "model": "test/free"}}
+            app.run(timeout=45)
+            self.assertFalse(app.exception)
+            self.assertEqual(live.call_count, 1)
+            self.assertEqual(live.call_args.args[4:8], ("2025-07-01", "2025-08-01", 0.7, 20))
+            self.assertEqual(live.call_args.args[3], [-123.115, 49.285, -123.08, 49.31])
+            self.assertEqual(app.session_state["image_brightness"], 1.1)
+            self.assertTrue(app.session_state["layer_labels"])
+            self.assertFalse(app.session_state["layer_facilities"])
+            self.assertEqual(app.session_state["province"], "YT")
+            answer = app.session_state["messages"][-1]["content"]
+            self.assertIn("Live analysis completed: 3 predictions", answer)
+            self.assertNotIn("999", answer)
+            self.assertIn("| 2 | 0.90 |", answer)
+            self.assertNotIn("| 1 | 0.60 |", answer)
+            self.assertEqual(app.session_state["prepared_exports"]["geojson"]["data"], result["files"]["geojson"])
+            self.assertTrue(any(b.label == "Download prepared geojson" for b in app.get("download_button")))
+            app.run(timeout=45)
+            self.assertFalse(app.exception)
+            self.assertEqual(live.call_count, 1)  # consumed commands never repeat on rerun
+
+    def test_summary_or_export_without_analysis_cannot_invent_a_result(self):
+        from ships_ports import execute_assistant_commands
+
+        for action in [{"name": "summarize_results", "limit": 5}, {"name": "prepare_export", "format": "csv"}]:
+            state = {"result": None}
+            outcome = execute_assistant_commands(state, [action], [], Mock())
+            self.assertIn("no completed live result", outcome[0])
+            self.assertIsNone(state["result"])
 
 
 if __name__ == "__main__":
