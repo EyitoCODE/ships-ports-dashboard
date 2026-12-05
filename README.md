@@ -43,14 +43,8 @@ Predictions remain experimental and require independent Canadian validation.
 
 On November 29, 2026, live Halifax and Vancouver requests completed with 6 and 20 predictions at confidence 0.55. The acquisitions were July 26 and August 12, 2025. The Halifax metadata export downloaded successfully. These checks establish that hosted imagery retrieval and inference work; Canadian accuracy still needs independent evaluation. The free host can sleep after inactivity; visitors can wake it using the displayed button.
 
-## Shared-source refactor
+## Colab-first final delivery — December 5
 
-The course project is the canonical source. The public runtime uses the same detector, observation pipeline, coordinate/date validation and location configuration. `data/project_config.json` defines presets and examples; adding a harbour does not require another Python module. Training, notebook widgets and PDF rendering remain in the course repository and are absent from the runtime requirements.
+The canonical course notebook now contains the commented Python implementation. Its export cell produces `ships_ports.py`; `app.py` imports this same implementation and stays in a separate browser tab. The notebook and deployment companion are synchronized by a regression check. `code/` contains only `project.ipynb`, `ships_ports.py`, `app.py`, and `requirements.txt`.
 
-Runtime modules: `app`, `public_backend`, `detection`, `observation`, `detector`, `geometry`, `file_utils`, `project_config`, `national_data`, and `project_chat`. The preserved checkpoint and saved case-study exports are unchanged. The current public regression tests are in `tests/`.
-
-## Shared-source refactor
-
-The course project is the canonical source. The public runtime uses the same detector, observation pipeline, coordinate/date validation and location configuration. `data/project_config.json` defines presets and examples; adding a harbour does not require another Python module. Training, notebook widgets and PDF rendering remain in the course repository and are absent from the runtime requirements.
-
-Runtime modules: `app`, `public_backend`, `detection`, `observation`, `detector`, `geometry`, `file_utils`, `project_config`, `national_data`, and `project_chat`. The preserved checkpoint and saved case-study exports are unchanged. The current public regression tests are in `tests/`.
+The complete assessment, reports, Canva poster export and research inputs belong to the course project folder. The deployment mirror serves the public dashboard; the notebook checks out the full course folder when run in Colab. Host secrets remain in private Streamlit settings. Locations remain configured through `data/project_config.json`.
