@@ -47,3 +47,7 @@ On November 29, 2026, live Halifax and Vancouver requests completed with 6 and 2
 The canonical course notebook now contains the commented Python implementation. Its export cell produces `ships_ports.py`; `app.py` imports this same implementation and stays in a separate browser tab. The notebook and deployment companion are synchronized by a regression check. `code/` contains only `project.ipynb`, `ships_ports.py`, `app.py`, and `requirements.txt`.
 
 The complete assessment, reports, Canva poster export and research inputs belong to the course project folder. The deployment mirror serves the public dashboard; the notebook checks out the full course folder when run in Colab. Host secrets remain in private Streamlit settings. Locations remain configured through `data/project_config.json`.
+
+## Image display
+
+The map uses a clean source-derived, tone-mapped preview with separate vector prediction boxes. Analyse → Image display adjusts brightness, contrast and light sharpening, with optional sharp confidence labels. These changes do not rerun inference or change predictions. New live runs include a clean-image download alongside the original annotated export. Reprocess older results to obtain the clean preview; Sentinel-2 detail remains 10 m per pixel.
