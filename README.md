@@ -3,11 +3,11 @@
 A public Python dashboard for exploring Canadian port and marina references and
 experimental ship predictions from Sentinel-2 imagery.
 
-- Open a saved Halifax or Vancouver example immediately.
+- Start with facility references and select an area for live analysis.
 - Filter 1,396 published facility references.
 - Inspect predictions and download PNG, CSV, GeoJSON, and metadata.
-- Ask the OpenRouter-powered assistant about the displayed result, select an
-  example through chat, or filter the reference layer.
+- Ask the OpenRouter-powered assistant about a completed live result or filter
+  the reference layer.
 - Run the existing vessel detector on a small area when the host has configured
   Earth Engine access.
 
@@ -23,8 +23,7 @@ For unattended live imagery, also configure `EE_PROJECT` and
 service accounts or API keys. The service account has Earth Engine Resource Viewer, Service Usage Consumer, and a custom role containing only `earthengine.thumbnails.create` for image downloads. Google currently marks this custom-role permission as Testing.
 
 The original preserved detector checkpoint downloads on the first live request
-and is verified against its SHA-256. Saved demonstrations open independently of
-the live imagery and chat services.
+and is verified against its SHA-256. Facility references are available before live analysis. Predictions and downloads appear only after a successful live request. No precomputed detection outputs are bundled in this deployment.
 
 ## Provenance
 
