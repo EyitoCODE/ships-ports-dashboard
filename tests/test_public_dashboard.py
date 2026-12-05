@@ -176,8 +176,7 @@ class SharedDashboardChecks(unittest.TestCase):
             self.assertEqual(app.session_state["result"]["kind"], "live")
 
 
-if __name__ == "__main__":
-    unittest.main(verbosity=2)
+
 
 
 class LiveFailureChecks(unittest.TestCase):
@@ -209,3 +208,7 @@ class LiveFailureChecks(unittest.TestCase):
             self.assertIsNone(app.session_state["result"])
             self.assertEqual(app.error[0].value, "Service unavailable")
             self.assertEqual(len(app.get("download_button")), 0)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

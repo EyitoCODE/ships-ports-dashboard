@@ -2231,7 +2231,7 @@ def generate_report(project, evidence):
         p("User manual and AI explanation", "Heading1"),
         p("Open and explore", "Heading2"),
         p(
-            "Open the public dashboard in a browser tab. In Analyse, select Halifax or Vancouver to inspect a saved scene. Red boxes are ship candidates, and blue markers are published facility references. Read the acquisition date and confidence threshold with every result. Ports filters by province, facility type and name."
+            "Open the public dashboard in a browser tab. The dashboard starts without predictions. In Analyse, select an area and run detection. Red boxes are ship candidates, and blue markers are published facility references. Read the acquisition date and confidence threshold with every result. Ports filters by province, facility type and name."
         ),
         p("Select dates and analyse", "Heading2"),
         p(
@@ -2239,7 +2239,7 @@ def generate_report(project, evidence):
         ),
         p("Download and recover", "Heading2"),
         p(
-            "Downloads provides the displayed PNG, CSV, GeoJSON and run JSON. If imagery or AI services fail, retain the saved scene and continue with its exports. The user manual gives coordinate limits and troubleshooting instructions."
+            "Downloads provides the displayed PNG, CSV, GeoJSON and run JSON. If imagery fails, retry later; a completed live result in the current session remains available. Before the first successful run there are no predictions or downloads. The user manual gives coordinate limits and troubleshooting instructions."
         ),
         p("Explain the AI in plain language", "Heading2"),
         p(
@@ -2439,7 +2439,7 @@ def generate_report(project, evidence):
             [
                 "Wake app and check the empty analysis state",
                 "Check imagery, free chat and exports",
-                "Use saved evidence when a provider fails",
+                "Keep references available during outages",
             ],
         ),
         (
